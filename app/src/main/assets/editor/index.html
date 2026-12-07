@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Dorry Editor — Edit Video di HP</title>
+<script src="assets/ffmpeg/util.js"></script>
+<script src="assets/ffmpeg/ffmpeg.js"></script>
+<script src="graph.js"></script>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>🎬 Dorry Editor</h1>
+      <p class="tagline">Edit video drama langsung di HP — tanpa internet, tanpa server.</p>
+    </div>
+    <div class="top-actions">
+      <span class="save-status" id="saveStatus">Memuat proyek…</span>
+      <button type="button" class="btn ghost" id="newProjectBtn">🗑 Proyek Baru</button>
+    </div>
+  </header>
+
+  <!-- PRATINJAU -->
+  <section class="card" aria-labelledby="h-preview">
+    <h2 id="h-preview">Pratinjau</h2>
+    <div class="preview-stage" id="previewStage">
+      <video id="previewVideo" playsinline preload="auto"></video>
+      <div class="preview-empty" id="previewEmpty">Belum ada klip.<br/>Import video / foto dulu di bawah.</div>
+    </div>
+    <div class="transport">
+      <button type="button" class="btn" id="playBtn" disabled>▶ Putar</button>
+      <input type="range" id="seekBar" min="0" max="0" step="0.05" value="0" aria-label="Posisi waktu" />
+      <span class="time" id="timeLabel">0,0 / 0,0 dtk</span>
+    </div>
+    <div class="transport-sub">
+      <button type="button" class="btn small" id="splitBtn" disabled>✂ Bagi klip di posisi ini</button>
+      <span class="hint" id="previewClipLabel"></span>
+    </div>
+  </section>
+
+  <!-- TAB -->
+  <nav class="tabs" role="tablist" aria-label="Panel editor">
+    <button type="button" class="tab on" data-tab="clips" role="tab">Klip</button>
+    <button type="button" class="tab" data-tab="texts" role="tab">Teks</button>
+    <button type="button" class="tab" data-tab="overlays" role="tab">Overlay</button>
+    <button type="button" class="tab" data-tab="audio" role="tab">Audio</button>
+    <button type="button" class="tab" data-tab="export" role="tab">Export</button>
+  </nav>
+
+  <!-- TAB: KLIP -->
+  <section class="card tabpane on" id="pane-clips" role="tabpanel">
+    <h2>Import &amp; Timeline</h2>
+    <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Pilih file media">
+      <div class="dz-title">Tap untuk pilih video / foto / audio</div>
+      <div class="dz-sub">Boleh banyak sekaligus · atau jatuhkan file di sini (desktop)</div>
+      <input type="file" id="fileInput" accept="video/*,image/*,audio/*,.mp4,.mov,.webm,.mkv,.m4v,.avi,.3gp,.jpg,.jpeg,.png,.webp,.mp3,.m4a,.wav,.ogg,.aac" multiple hidden />
+    </div>
+    <p class="note" id="importNote" hidden></p>
+    <ul class="clip-list" id="clipList"></ul>
+    <p class="empty-note" id="clipEmpty">Belum ada klip. Foto jadi klip gambar (durasi bisa diatur).</p>
+    <div class="total-bar" id="totalBar" hidden>
+      <span>Total durasi: <b id="totalDur">0 dtk</b></span>
+      <span>Klip: <b id="totalClips">0</b></span>
+    </div>
+
+    <div class="editor" id="clipEditor" hidden>
+      <h3 id="clipEditorTitle">Atur Klip</h3>
+      <div class="grid">
+        <label>Potong mulai (dtk)<input type="number" id="ceStart" min="0" step="0.1" /></label>
+        <label>Potong akhir (dtk)<input type="number" id="ceEnd" min="0" step="0.1" /></label>
+        <label id="ceDurWrap">Durasi foto (dtk)<input type="number" id="ceDuration" min="0.5" max="30" step="0.5" /></label>
+        <label>Kecepatan
+          <select id="ceSpeed">
+            <option value="0.5">0.5x (lambat)</option>
+            <option value="0.75">0.75x</option>
+            <option value="1" selected>1x (normal)</option>
+            <option value="1.25">1.25x</option>
+            <option value="1.5">1.5x</option>
+            <option value="2">2x (cepat)</option>
+          </select>
+        </label>
+        <label>Volume klip <span class="val" id="ceVolVal">100%</span>
+          <input type="range" id="ceVolume" min="0" max="150" step="5" value="100" />
+        </label>
+        <label>Transisi ke klip berikut
+          <select id="ceTransition">
+            <option value="cut">Potong langsung (cut)</option>
+            <option value="fade">Fade hitam</option>
+            <option value="dissolve">Dissolve (larut)</option>
+          </select>
+        </label>
+        <label>Efek foto (Ken Burns)
+          <select id="ceKenburns">
+            <option value="none">Tidak ada</option>
+            <option value="zoom-in">Zoom masuk pelan</option>
+            <option value="zoom-out">Zoom keluar pelan</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="ceReverse" /> Putar terbalik (reverse)</label>
+        <label class="check"><input type="checkbox" id="ceBlurBg" /> Blur background (isi layar penuh)</label>
+        <label class="check"><input type="checkbox" id="ceFreeze" /> Bekukan jadi foto diam</label>
+        <label id="ceFreezeDurWrap">Durasi beku (dtk)<input type="number" id="ceFreezeDur" min="0.5" max="10" step="0.5" value="2" /></label>
+      </div>
+      <h4>Warna &amp; Cahaya</h4>
+      <div class="grid">
+        <label>Kecerahan <span class="val" id="ceBrightVal">0</span>
+          <input type="range" id="ceBrightness" min="-0.5" max="0.5" step="0.05" value="0" /></label>
+        <label>Kontras <span class="val" id="ceContrastVal">1</span>
+          <input type="range" id="ceContrast" min="0.5" max="2" step="0.05" value="1" /></label>
+        <label>Saturasi <span class="val" id="ceSatVal">1</span>
+          <input type="range" id="ceSaturation" min="0" max="2" step="0.05" value="1" /></label>
+        <label>Temperatur <span class="val" id="ceTempVal">0</span>
+          <input type="range" id="ceTemperature" min="-100" max="100" step="5" value="0" /></label>
+      </div>
+      <div class="row">
+        <button type="button" class="btn danger" id="ceDelete">🗑 Hapus klip</button>
+        <button type="button" class="btn ghost" id="ceClose">Tutup</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB: TEKS -->
+  <section class="card tabpane" id="pane-texts" role="tabpanel" hidden>
+    <h2>Teks / Subtitle</h2>
+    <p class="hint">Gaya default: putih tebal, outline hitam, bawah tengah (gaya subtitle drama Seed).</p>
+    <div class="grid">
+      <label class="wide">Isi teks<textarea id="txText" rows="2" placeholder="Tulis subtitle di sini…"></textarea></label>
+      <label>Mulai (dtk)<input type="number" id="txStart" min="0" step="0.1" value="0" /></label>
+      <label>Selesai (dtk)<input type="number" id="txEnd" min="0" step="0.1" value="3" /></label>
+      <label>Posisi
+        <select id="txPos">
+          <option value="bottom" selected>Bawah tengah</option>
+          <option value="top">Atas tengah</option>
+          <option value="center">Tengah</option>
+        </select>
+      </label>
+      <label>Ukuran <span class="val" id="txSizeVal">64</span>
+        <input type="range" id="txSize" min="24" max="140" step="2" value="64" /></label>
+      <label>Warna teks <input type="color" id="txColor" value="#ffffff" /></label>
+    </div>
+    <div class="row"><button type="button" class="btn primary" id="txAddBtn">＋ Tambah Teks</button></div>
+    <ul class="item-list" id="textList"></ul>
+    <p class="empty-note" id="textEmpty">Belum ada teks.</p>
+
+    <div class="editor" id="textEditor" hidden>
+      <h3>Animasi Teks (Keyframe)</h3>
+      <label class="check"><input type="checkbox" id="teKfOn" /> Aktifkan animasi posisi + opacity</label>
+      <div class="grid" id="teKfFields">
+        <label>X awal (%)<input type="number" id="teX0" min="0" max="100" step="1" value="50" /></label>
+        <label>Y awal (%)<input type="number" id="teY0" min="0" max="100" step="1" value="80" /></label>
+        <label>Opacity awal (0–1)<input type="number" id="teO0" min="0" max="1" step="0.1" value="0" /></label>
+        <label>X akhir (%)<input type="number" id="teX1" min="0" max="100" step="1" value="50" /></label>
+        <label>Y akhir (%)<input type="number" id="teY1" min="0" max="100" step="1" value="60" /></label>
+        <label>Opacity akhir (0–1)<input type="number" id="teO1" min="0" max="1" step="0.1" value="1" /></label>
+      </div>
+      <p class="hint">Animasi berjalan dari waktu mulai ke waktu selesai teks. X/Y dalam % layar (50 = tengah).</p>
+      <div class="row">
+        <button type="button" class="btn danger" id="teDelete">🗑 Hapus teks</button>
+        <button type="button" class="btn ghost" id="teClose">Tutup</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB: OVERLAY -->
+  <section class="card tabpane" id="pane-overlays" role="tabpanel" hidden>
+    <h2>Overlay / Gambar di Atas Video</h2>
+    <p class="hint">Untuk picture-in-picture, stiker, atau watermark/logo SeedTV.</p>
+    <div class="row">
+      <button type="button" class="btn primary" id="ovImportBtn">＋ Tambah Overlay (gambar / video)</button>
+      <input type="file" id="ovFileInput" accept="video/*,image/*,.mp4,.mov,.webm,.jpg,.jpeg,.png,.webp" hidden />
+    </div>
+    <ul class="item-list" id="ovList"></ul>
+    <p class="empty-note" id="ovEmpty">Belum ada overlay.</p>
+
+    <div class="editor" id="ovEditor" hidden>
+      <h3 id="ovEditorTitle">Atur Overlay</h3>
+      <div class="grid">
+        <label>Mulai (dtk)<input type="number" id="oeStart" min="0" step="0.1" /></label>
+        <label>Selesai (dtk)<input type="number" id="oeEnd" min="0" step="0.1" /></label>
+        <label>Posisi X (%)<input type="number" id="oeX" min="0" max="100" step="1" /></label>
+        <label>Posisi Y (%)<input type="number" id="oeY" min="0" max="100" step="1" /></label>
+        <label>Lebar (%)<input type="number" id="oeW" min="5" max="100" step="1" /></label>
+        <label>Opacity <span class="val" id="oeOpVal">100%</span>
+          <input type="range" id="oeOpacity" min="0" max="100" step="5" value="100" /></label>
+      </div>
+      <h4>Green Screen (Chroma Key)</h4>
+      <div class="grid">
+        <label class="check"><input type="checkbox" id="oeChromaOn" /> Aktifkan chroma key</label>
+        <label>Warna kunci <input type="color" id="oeChromaColor" value="#00ff00" /></label>
+        <label>Similarity <span class="val" id="oeSimVal">0,30</span>
+          <input type="range" id="oeSimilarity" min="0.01" max="1" step="0.01" value="0.3" /></label>
+        <label>Blend <span class="val" id="oeBlendVal">0,10</span>
+          <input type="range" id="oeBlend" min="0" max="1" step="0.01" value="0.1" /></label>
+      </div>
+      <h4>Animasi Overlay (Keyframe)</h4>
+      <label class="check"><input type="checkbox" id="oeKfOn" /> Aktifkan animasi</label>
+      <div class="grid" id="oeKfFields">
+        <label>X awal (%)<input type="number" id="oeX0" min="0" max="100" step="1" value="0" /></label>
+        <label>Y awal (%)<input type="number" id="oeY0" min="0" max="100" step="1" value="0" /></label>
+        <label>Opacity awal<input type="number" id="oeO0" min="0" max="1" step="0.1" value="1" /></label>
+        <label>Skala awal<input type="number" id="oeS0" min="0.1" max="3" step="0.1" value="1" /></label>
+        <label>Rotasi awal (°)<input type="number" id="oeR0" min="-180" max="180" step="5" value="0" /></label>
+        <label>X akhir (%)<input type="number" id="oeX1" min="0" max="100" step="1" value="50" /></label>
+        <label>Y akhir (%)<input type="number" id="oeY1" min="0" max="100" step="1" value="50" /></label>
+        <label>Opacity akhir<input type="number" id="oeO1" min="0" max="1" step="0.1" value="1" /></label>
+        <label>Skala akhir<input type="number" id="oeS1" min="0.1" max="3" step="0.1" value="1" /></label>
+        <label>Rotasi akhir (°)<input type="number" id="oeR1" min="-180" max="180" step="5" value="0" /></label>
+      </div>
+      <div class="row">
+        <button type="button" class="btn danger" id="oeDelete">🗑 Hapus overlay</button>
+        <button type="button" class="btn ghost" id="oeClose">Tutup</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB: AUDIO -->
+  <section class="card tabpane" id="pane-audio" role="tabpanel" hidden>
+    <h2>Audio — Musik &amp; Voiceover</h2>
+    <h3>Musik / Narasi (file audio)</h3>
+    <div class="row">
+      <button type="button" class="btn primary" id="muImportBtn">＋ Tambah Musik / Narasi</button>
+      <input type="file" id="muFileInput" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac" multiple hidden />
+    </div>
+    <ul class="item-list" id="musicList"></ul>
+    <p class="empty-note" id="musicEmpty">Belum ada musik. Musik diputar sepanjang video.</p>
+
+    <div class="editor" id="musicEditor" hidden>
+      <h3>Atur Trek Audio</h3>
+      <div class="grid">
+        <label>Volume <span class="val" id="meVolVal">80%</span>
+          <input type="range" id="meVolume" min="0" max="150" step="5" value="80" /></label>
+        <label>Fade in (dtk)<input type="number" id="meFadeIn" min="0" max="10" step="0.5" value="0" /></label>
+        <label>Fade out (dtk)<input type="number" id="meFadeOut" min="0" max="10" step="0.5" value="0" /></label>
+      </div>
+      <div class="row">
+        <button type="button" class="btn danger" id="meDelete">🗑 Hapus trek</button>
+        <button type="button" class="btn ghost" id="meClose">Tutup</button>
+      </div>
+    </div>
+
+    <h3>Rekam Voiceover</h3>
+    <p class="hint">Rekam suara langsung di aplikasi — hasilnya jadi trek narasi di atas video.</p>
+    <div class="row">
+      <button type="button" class="btn primary" id="recBtn">🎙 Mulai Rekam</button>
+      <span class="hint" id="recStatus"></span>
+    </div>
+    <ul class="item-list" id="voList"></ul>
+  </section>
+
+  <!-- TAB: EXPORT -->
+  <section class="card tabpane" id="pane-export" role="tabpanel" hidden>
+    <h2>Export Video</h2>
+    <div class="grid">
+      <label>Rasio
+        <select id="exRatio">
+          <option value="9:16" selected>9:16 — Shorts / TikTok / Reels</option>
+          <option value="16:9">16:9 — YouTube landscape</option>
+          <option value="1:1">1:1 — Kotak</option>
+          <option value="4:5">4:5 — Feed</option>
+          <option value="3:4">3:4 — Vertikal sedang</option>
+        </select>
+      </label>
+      <label>Resolusi
+        <select id="exRes">
+          <option value="720p">720p — cepat, hemat</option>
+          <option value="1080p" selected>1080p — Full HD (disarankan)</option>
+          <option value="4K">4K — paling tajam, berat!</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="exFade" checked /> Fade masuk &amp; keluar (awal/akhir video)</label>
+    </div>
+    <div class="note warn" id="resWarn" hidden><strong>4K berat:</strong> render bisa jauh lebih lama dan HP bisa panas. Kalau gagal, coba 1080p dulu.</div>
+    <button type="button" class="btn primary big" id="exportBtn" disabled>⬇ Export Video</button>
+    <p class="hint" id="exportHelp">Import minimal 1 klip dulu.</p>
+
+    <div class="progress-box" id="progressBox">
+      <div class="progress-status"><span id="progressStatus">Menyiapkan…</span><span class="pct" id="progressPct"></span></div>
+      <div class="bar" id="progressBar"><div id="progressFill"></div></div>
+      <div class="progress-log" id="progressLog"></div>
+      <button type="button" class="btn ghost" id="cancelBtn">Batalkan export</button>
+    </div>
+    <div class="error-box" id="errorBox" role="alert"></div>
+
+    <div class="result" id="resultSection">
+      <h3>✅ Video selesai</h3>
+      <video id="resultVideo" controls playsinline></video>
+      <div class="result-specs">
+        <span>Resolusi: <b id="specRes">—</b></span>
+        <span>Durasi: <b id="specDur">—</b></span>
+        <span>Ukuran: <b id="specSize">—</b></span>
+        <span>Status simpan: <b id="saveResult">—</b></span>
+      </div>
+      <a class="btn primary big" id="downloadBtn" href="#" download="output.mp4">⬇ Download / Simpan Video</a>
+    </div>
+  </section>
+
+  <footer class="foot">
+    Dorry Editor — semua proses jalan di perangkat ini (ffmpeg.wasm). File tidak dikirim ke server mana pun.
+    Proyek tersimpan otomatis di perangkat, jadi aman walau aplikasi ditutup.
+  </footer>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
