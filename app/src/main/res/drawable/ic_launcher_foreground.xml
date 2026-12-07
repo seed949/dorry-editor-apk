@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ikon depan adaptive icon: papan clapperboard putih + segitiga putar kuning.
+     Digambar vektor sendiri, tanpa aset dari internet. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Badan papan -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24,44h60v38a4,4 0 0 1 -4,4H28a4,4 0 0 1 -4,-4z" />
+    <!-- Bilah clapper atas -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24,44L84,44L80,30L24,30z" />
+    <!-- Garis-garis clapper -->
+    <path
+        android:fillColor="#1F6F43"
+        android:pathData="M33,30L39,30L35,44L29,44z" />
+    <path
+        android:fillColor="#1F6F43"
+        android:pathData="M51,30L57,30L53,44L47,44z" />
+    <path
+        android:fillColor="#1F6F43"
+        android:pathData="M69,30L75,30L71,44L65,44z" />
+    <!-- Segitiga putar -->
+    <path
+        android:fillColor="#F2C14E"
+        android:pathData="M45,54L71,65L45,76z" />
+</vector>
