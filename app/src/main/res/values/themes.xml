@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.DorryEditor" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">#1F6F43</item>
+        <item name="android:colorPrimaryDark">#14532F</item>
+        <item name="android:colorAccent">#F2C14E</item>
+        <item name="android:windowBackground">#111111</item>
+        <!-- Target SDK 36 memaksa edge-to-edge; editor WebView tidak
+             menangani inset, jadi pakai layout lama (di bawah status bar). -->
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+</resources>
