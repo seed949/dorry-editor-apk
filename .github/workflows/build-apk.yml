@@ -1,0 +1,105 @@
+# Build APK debug Dorry Editor (tanpa signing release — APK debug bisa
+# langsung dipasang di HP). Pola disalin dari seed949/muse-multi-hp
+# .github/workflows/build-apk.yml: ubuntu-24.04, JDK 17 Temurin,
+# sdkmanager install platform + build-tools 36.0.0, upload-artifact.
+# Tanpa NDK, tanpa keystore.
+#
+# Repo ini TEXT-ONLY (supaya bisa di-push lewat konektor GitHub yang
+# hanya menerima file UTF-8, maks 16 MiB): dua file biner TIDAK disimpan
+# di repo, melainkan disiapkan saat build —
+#  * ffmpeg-core.wasm diunduh dari CDN resmi jsDelivr (@ffmpeg/core
+#    0.12.6) dan diverifikasi ukuran + SHA-256-nya sebelum build.
+#  * Gradle 8.14.3 dipasang lewat gradle/actions/setup-gradle
+#    (tanpa gradle-wrapper.jar / gradlew).
+# APK hasil build tetap sepenuhnya offline seperti sebelumnya: wasm
+# ikut dibundel ke dalam APK sebagai aset.
+name: Build APK (Dorry Editor)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # No setup-android step: ubuntu-24.04 runners already ship the Android
+      # SDK (ANDROID_HOME set, cmdline-tools/latest present), and
+      # android-actions/setup-android@v3 fails because it tries to install the
+      # obsolete 'tools' package that Google removed from the repository.
+      - name: Install platform and build-tools
+        run: |
+          # GitHub runs steps with bash -e -o pipefail: 'yes' dies with
+          # SIGPIPE once sdkmanager closes stdin, and pipefail turns that
+          # into a step failure ("yes: standard output: Broken pipe").
+          set +o pipefail
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDK" --licenses > /dev/null
+          "$SDK" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+      # ffmpeg-core.wasm (32 MB, biner) tidak disimpan di repo. Unduh dari
+      # CDN resmi jsDelivr dan verifikasi: ukuran harus persis 32129114
+      # byte dan SHA-256 harus sama dengan file asli yang dipakai Dorry
+      # (@ffmpeg/core 0.12.6 — diverifikasi byte-identik dengan file lokal).
+      # Step ini GAGAL kalau unduhan tidak cocok, supaya APK tidak pernah
+      # ter-build dengan wasm yang salah/rusak.
+      - name: Download ffmpeg-core.wasm (@ffmpeg/core 0.12.6)
+        run: |
+          WASM="app/src/main/assets/editor/assets/ffmpeg/ffmpeg-core.wasm"
+          EXPECTED_SIZE=32129114
+          EXPECTED_SHA256="2390efa7fb66e7e42dbae15427571a5ffc96b829480904c30f471f0a78967f61"
+          curl --fail --silent --show-error --location \
+            "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.wasm" \
+            --output "$WASM"
+          ACTUAL_SIZE="$(stat -c%s "$WASM")"
+          if [ "$ACTUAL_SIZE" != "$EXPECTED_SIZE" ]; then
+            echo "Ukuran wasm salah: $ACTUAL_SIZE byte, diharapkan $EXPECTED_SIZE byte"
+            exit 1
+          fi
+          ACTUAL_SHA256="$(sha256sum "$WASM" | awk '{print $1}')"
+          if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+            echo "SHA-256 wasm salah: $ACTUAL_SHA256"
+            exit 1
+          fi
+          echo "ffmpeg-core.wasm OK: $ACTUAL_SIZE byte, sha256 cocok"
+
+      - name: Set up Gradle 8.14.3
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Build debug APK
+        run: gradle assembleDebug --console=plain
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: dorry-editor-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
